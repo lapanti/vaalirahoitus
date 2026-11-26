@@ -134,6 +134,9 @@ in the same county and party. Run `vaalirahoitus report --election all` to see t
 - **Advance and final filings are different things.** An advance filing is made before election day and
   covers only part of the campaign. Totals should use `filing_current`, which takes the final filing when
   one exists, or `--kind final`. Never add advance and final together.
+- **Joint kv-2025 and av-2025 filings appear twice.** A candidate who ran in both 2025 elections filed one
+  combined disclosure. That same disclosure appears in both elections' files: 4 851 final filings, marked
+  `in_both_elections = 'Kyllä'`. Never add kv-2025 and av-2025 totals together.
 - **An empty cell is not zero.** Some filers leave the income total or individual sections blank. These
   stay `NULL`. `finance` reports how many filings in a selection lack an income total.
 - **Under-threshold filings in kv-2025.** These filings tick "my funding did not exceed 800 €"

@@ -42,6 +42,7 @@ def test_amounts_and_nulls(con):
     assert (r["income_total"], r["own_funds"], r["from_persons"]) == (250000, 100000, 150000)
     assert r["from_companies"] is None  # empty cell, not zero
     assert r["received_date"] == "2023-05-05"
+    assert r["under_threshold"] is None  # EK has no such field: unknown, not "not ticked"
     assert one(con, "SELECT income_total FROM filing WHERE last_name = 'Nieminen'") is None
     assert one(con, "SELECT named_donor_threshold_eur FROM election WHERE code = 'ek-2023'") == 1500
 

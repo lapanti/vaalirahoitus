@@ -53,10 +53,14 @@ def cmd_report(args) -> int:
 
 def cmd_finance(args) -> int:
     con = db.connect(args.db)
-    res = query.finance(
-        con, args.election, district=args.district, party=args.party, candidate=args.candidate,
-        kind=args.kind, sort=args.sort, limit=args.limit, top_donors=args.top_donors,
-    )
+    try:
+        res = query.finance(
+            con, args.election, district=args.district, party=args.party, candidate=args.candidate,
+            kind=args.kind, sort=args.sort, limit=args.limit, top_donors=args.top_donors,
+        )
+    except query.AreaNotFound as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
     else:
@@ -101,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("finance", help="filings with totals and top donors")
     s.add_argument("--election", required=True, choices=list(elections.ELECTIONS))
-    s.add_argument("--district", help="district, county or municipality: number or part of the name")
+    s.add_argument("--district", help="district, county or municipality: number, exact name, or a unique name prefix")
     s.add_argument("--party", help="party abbreviation as in the source, e.g. VIHR")
     s.add_argument("--candidate", help="part of the candidate's name")
     s.add_argument("--kind", choices=list(query.KIND_SOURCES), default="current",

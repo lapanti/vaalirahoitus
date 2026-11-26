@@ -297,11 +297,7 @@ class Importer:
                 rec["filing_id"], rec["link_status"] = None, ("ambiguous" if hits else "no_filing")
             rec.update(election=self.e.code, kind=kind, source_row=i)
             out.append(rec)
-        cols = sorted({c for r in out for c in r})
-        self.con.executemany(
-            f"INSERT INTO contribution ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-            [tuple(r.get(c) for c in cols) for r in out],
-        )
+        self._insert("contribution", out)
         self.row_counts[role] = len(out)
 
     def load_followups(self) -> None:
@@ -325,12 +321,18 @@ class Importer:
             rec["candidate_key"] = key if ok else None
             rec.update(election=self.e.code, source_row=i)
             out.append(rec)
+        self._insert("followup_item", out)
+        self.row_counts["E_JI"] = len(out)
+
+    def _insert(self, table: str, out: list[dict]) -> None:
+        """Insert dict rows; an empty source file (header only) inserts nothing."""
+        if not out:
+            return
         cols = sorted({c for r in out for c in r})
         self.con.executemany(
-            f"INSERT INTO followup_item ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
             [tuple(r.get(c) for c in cols) for r in out],
         )
-        self.row_counts["E_JI"] = len(out)
 
     def check(self) -> None:
         """Fail loudly if the import produced empty totals (e.g. a CSV dialect regression)."""

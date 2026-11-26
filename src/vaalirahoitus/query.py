@@ -25,11 +25,33 @@ DONOR_LABEL = (
 )
 
 
-def _filters(election: str, district: str | None, party: str | None, candidate: str | None):
+class AreaNotFound(LookupError):
+    pass
+
+
+def resolve_area(con: sqlite3.Connection, election: str, district: str) -> str:
+    """Resolve --district to one area code: exact code, exact name, or a name prefix matching one area.
+
+    'Kemi' is Kemi, not also Kemijärvi; 'Uudenmaan' resolves only if no other area starts with it.
+    """
+    areas = dict(con.execute("SELECT DISTINCT area_code, area_name FROM candidate WHERE election = ?", (election,)))
+    d = district.strip().casefold()
+    for code, name in areas.items():
+        if d in (code.casefold(), name.casefold()):
+            return code
+    hits = sorted(code for code, name in areas.items() if name.casefold().startswith(d))
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        raise AreaNotFound(f"no area matches {district!r} in {election}")
+    raise AreaNotFound(f"{district!r} is ambiguous in {election}: " + ", ".join(areas[h] for h in hits))
+
+
+def _filters(con, election: str, district: str | None, party: str | None, candidate: str | None):
     where, args = ["f.election = ?"], [election]
     if district:
-        where.append("(f.area_code = ? OR lower(f.area_name) LIKE lower(?))")
-        args += [district, f"%{district}%"]
+        where.append("f.area_code = ?")
+        args.append(resolve_area(con, election, district))
     if party:
         where.append("upper(f.party) = upper(?)")
         args.append(party)
@@ -50,7 +72,7 @@ def finance(
     limit: int | None = None,
     top_donors: int = 3,
 ) -> dict:
-    where, args = _filters(election, district, party, candidate)
+    where, args = _filters(con, election, district, party, candidate)
     src = KIND_SOURCES[kind]
     sql = f"""
         SELECT f.id, f.kind, f.area_name, f.candidate_number, f.first_name, f.last_name, f.party,
