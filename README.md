@@ -107,10 +107,16 @@ All money is stored as integer **cents**. An empty source cell is stored as `NUL
     - other (2.7);
     - intermediated (2.8);
     - loan (2.2).
+  - `finance` merges organisations across recipients by business id. It never merges private persons
+    across recipients, because sharing a name does not make two donors the same person.
   - The source files give no candidate number for contributions. They are linked to a filing of the same
     kind by recipient name, area and party. When two filings share all of these, the line is left
     `ambiguous` and is not attributed. Organisation names are sometimes truncated with `...` in the source.
     Use `donor_business_id` (y-tunnus) to group them.
+- `amount_issue` lists amounts whose format cannot be read unambiguously. An example is `'11,500'`: the
+  source mixes decimal commas with thousands separators, so this could be 11.50 € or 11 500 €. Such cells
+  are stored as `NULL` in their table, and the raw text is kept here. ek-2023 has 5 of them; the other
+  elections have none.
 - `followup_item` holds the follow-up loan reports in long form, one published item per row. It is kept out
   of all totals.
 
@@ -132,6 +138,8 @@ in the same county and party. Run `vaalirahoitus report --election all` to see t
   stay `NULL`. `finance` reports how many filings in a selection lack an income total.
 - **Under-threshold filings in kv-2025.** These filings tick "my funding did not exceed 800 €"
   (`under_threshold = 1`) and usually leave the breakdown blank.
+- **Some amounts are unreadable.** Amounts whose format is ambiguous are stored as `NULL` and listed in
+  `amount_issue`; see `vaalirahoitus report`.
 - **Sections do not always add up.** In some filings the published sections 2.1–2.8 differ from the
   published income total. The report prints that share; the data is not corrected.
 - **Named donors are only the ones the law requires, plus whatever filers add voluntarily.** Contributions

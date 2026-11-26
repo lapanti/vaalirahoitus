@@ -85,6 +85,11 @@ CONTRIBUTIONS_FINAL = [
     contribution_row(section="2.2", loan="Pankkilaina", amount="500", rfirst="Aino", rlast="Virtanen"),
     contribution_row(dfirst="Maija", dlast="Malli", amount="2000", rfirst="Liisa", rlast="Mäkinen", area=UUS),
     contribution_row(dfirst="Kalle", dlast="Kokeilu", amount="1600", rfirst="Nobody", rlast="Here", area=UUS),
+    # same donor name, different recipient: must not be merged into one person
+    contribution_row(dfirst="Erkki", dlast="Esimerkki", amount="1500", rfirst="Pekka", rlast="Nieminen", area=UUS,
+                     party="SDP"),
+    # thousands separator or decimal comma? stored as NULL and recorded
+    contribution_row(section="2.2", loan="Toinen laina", amount="11,500", rfirst="Aino", rlast="Virtanen"),
 ]
 CONTRIBUTIONS_ADVANCE = [
     contribution_row(donor="Esimerkki Oy", bid="1234567-8", section="2.4", amount="1500", rfirst="Aino",

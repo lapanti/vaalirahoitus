@@ -62,6 +62,7 @@ def test_contribution_links(con):
     assert rows[("final", 4)]["donor_type"] == "loan"
     assert rows[("final", 5)]["link_status"] == "ambiguous"  # two Liisa Mäkinen filings
     assert rows[("final", 6)]["link_status"] == "no_filing"
+    assert rows[("final", 8)]["amount"] is None
     assert rows[("advance", 2)]["link_status"] == "linked"
     adv_filing = one(con, "SELECT id FROM filing WHERE kind = 'advance'")
     assert rows[("advance", 2)]["filing_id"] == adv_filing
@@ -80,7 +81,9 @@ def test_report(con):
     assert rep["final"]["filings"] == 6
     assert rep["final"]["matched"] == 4
     assert rep["final"]["match_rate_pct"] == 66.7
-    assert rep["final"]["contribution_link_rate_pct"] == 60.0
+    assert rep["final"]["contribution_link_rate_pct"] == 71.4
+    assert rep["amount_issues"] == [{"kind": "final", "source_table": "contribution", "source_row": 8,
+                                     "column_name": "amount", "raw_value": "11,500"}]
     assert {u["match_status"] for u in rep["unmatched"]} == {"name_conflict", "no_candidate"}
     assert rep["coverage_pct_of_candidates"] == 100.0
 
@@ -90,7 +93,8 @@ def test_reimport_is_idempotent(con, raw_dir):
     import_election(con, E, raw_dir, {})
     after = [tuple(r) for r in con.execute("SELECT * FROM filing ORDER BY kind, source_row")]
     assert len(after) == len(before)
-    assert one(con, "SELECT count(*) FROM contribution") == 6
+    assert one(con, "SELECT count(*) FROM contribution") == 8
+    assert one(con, "SELECT count(*) FROM amount_issue") == 1
 
 
 def test_empty_totals_fail_loudly(tmp_path):
@@ -129,6 +133,14 @@ def test_finance_query(con):
     assert [d["donor"] for d in aino["top_donors"]] == ["Esimerkki Oy", "Erkki Esimerkki"]  # loan excluded
     text = query.format_finance(res)
     assert "Aino Virtanen *" in text
+
+
+def test_person_donors_not_merged_across_recipients(con):
+    res = query.finance(con, "ek-2023")
+    erkki = [d for d in res["top_donors"] if d["donor"] == "Erkki Esimerkki"]
+    assert [(d["recipients"], d["amount"]) for d in erkki] == [(1, 150000), (1, 150000)]
+    company = [d for d in res["top_donors"] if d["donor"] == "Esimerkki Oy"]
+    assert company[0]["business_id"] == "1234567-8"
 
 
 def test_finance_null_total_not_counted(con):

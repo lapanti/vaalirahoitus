@@ -23,6 +23,14 @@ class SourceFormatError(ValueError):
     """The source file does not look like what the importer expects."""
 
 
+class AmbiguousAmount(SourceFormatError):
+    """An amount such as ``'11,500'`` that may use a thousands separator or a decimal comma."""
+
+
+# 1-3 digits followed by groups of exactly three: '11,500', '1.500', '1,500,000'.
+_GROUPED = re.compile(r"^\d{1,3}([.,])\d{3}(\1\d{3})*$")
+
+
 def read_finance_csv(path: Path) -> tuple[list[str], list[list[str]]]:
     """Return (header, rows) of a finance CSV. Trailing empty header cells are dropped."""
     with open(path, encoding="utf-8-sig", newline="") as fh:
@@ -71,11 +79,17 @@ def cents(value: str) -> int | None:
     """Parse a Finnish-formatted euro amount into integer cents.
 
     ``'1 500,00'`` -> 150000. Empty cell -> None (unknown, *not* zero).
+    ``'11,500'`` or ``'1.500'`` raise AmbiguousAmount: the source has both decimal commas and
+    thousands separators, and these shapes cannot be told apart.
     """
-    v = _SPACES.sub("", value)
+    v = _SPACES.sub("", value).replace("€", "")
     if not v:
         return None
-    v = v.replace("€", "").replace(",", ".")
+    if _GROUPED.match(v):
+        raise AmbiguousAmount(f"ambiguous amount: {value!r}")
+    if v.count(",") + v.count(".") > 1:
+        raise SourceFormatError(f"not an amount: {value!r}")
+    v = v.replace(",", ".")
     try:
         d = Decimal(v)
     except InvalidOperation:

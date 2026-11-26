@@ -56,6 +56,14 @@ def election_report(con: sqlite3.Connection, code: str) -> dict:
     rep["final_income_parts_checked"] = checked
     rep["final_income_parts_mismatch_pct"] = _rate(off, checked)
 
+    rep["amount_issues"] = [
+        dict(r)
+        for r in con.execute(
+            """SELECT kind, source_table, source_row, column_name, raw_value FROM amount_issue
+               WHERE election = ? ORDER BY kind, source_table, source_row, column_name""",
+            (code,),
+        )
+    ]
     rep["unmatched"] = [
         dict(r)
         for r in con.execute(
@@ -87,6 +95,12 @@ def format_report(rep: dict, list_unmatched: bool = True) -> str:
         f"final filings whose sections 2.1-2.8 differ from the income total by > 1 €: "
         f"{rep['final_income_parts_mismatch_pct']} % of {rep['final_income_parts_checked']}"
     )
+    if rep["amount_issues"]:
+        lines.append(f"ambiguous amounts stored as NULL: {len(rep['amount_issues'])}")
+        for a in rep["amount_issues"]:
+            lines.append(
+                f"  {a['kind']:8} {a['source_table']} row {a['source_row']} {a['column_name']}: {a['raw_value']!r}"
+            )
     if rep["unmatched"]:
         lines.append(f"unmatched filings: {len(rep['unmatched'])}")
         if list_unmatched:

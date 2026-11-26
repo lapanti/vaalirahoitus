@@ -115,6 +115,15 @@ class Importer:
         self.candidates: dict[str, sqlite3.Row | dict] = {}
         self.threshold: int | None = None
         self.row_counts: dict[str, int] = {}
+        self.issues: list[tuple] = []
+
+    def _money(self, cell: str, kind: str, table: str, row: int, col: str) -> int | None:
+        """Parse an amount; an ambiguous one is stored as NULL and recorded, never guessed."""
+        try:
+            return parse.cents(cell)
+        except parse.AmbiguousAmount:
+            self.issues.append((self.e.code, kind, table, row, col, cell.strip()))
+            return None
 
     # -- helpers -----------------------------------------------------------
 
@@ -146,7 +155,7 @@ class Importer:
     # -- steps -------------------------------------------------------------
 
     def clear(self) -> None:
-        for table in ("followup_item", "contribution", "filing", "candidate", "source_file", "election"):
+        for table in ("amount_issue", "followup_item", "contribution", "filing", "candidate", "source_file", "election"):
             col = "code" if table == "election" else "election"
             self.con.execute(f"DELETE FROM {table} WHERE {col} = ?", (self.e.code,))
 
@@ -215,7 +224,7 @@ class Importer:
                     elif typ == "date":
                         rec[col] = parse.fi_date(cell)
                     elif typ == "money":
-                        rec[col] = parse.cents(cell)
+                        rec[col] = self._money(cell, kind, "filing", i, col)
                     else:
                         rec[col] = parse.flag(cell)
                 except SourceFormatError as exc:
@@ -266,7 +275,7 @@ class Importer:
                     continue
                 rec[col] = parse.text(cell) if col != "amount" else cell
             try:
-                rec["amount"] = parse.cents(rec["amount"] or "")
+                rec["amount"] = self._money(rec["amount"] or "", kind, "contribution", i, "amount")
             except SourceFormatError as exc:
                 raise SourceFormatError(f"{path.name}:{i}: {exc}") from None
             section = rec["section"]
@@ -379,6 +388,11 @@ class Importer:
                 self.load_contributions(role)
             if "E_JI" in self.e.finance_files:
                 self.load_followups()
+            self.con.executemany(
+                "INSERT INTO amount_issue (election, kind, source_table, source_row, column_name, raw_value)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                self.issues,
+            )
             self.record_sources()
             self.check()
 

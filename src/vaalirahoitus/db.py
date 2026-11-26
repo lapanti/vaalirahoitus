@@ -179,6 +179,18 @@ CREATE TABLE IF NOT EXISTS followup_item (
     UNIQUE (election, source_row)
 );
 
+-- Amounts whose format is ambiguous (e.g. '11,500': 11.50 or 11 500?). Stored as NULL in
+-- their table; the raw text is kept here for manual review.
+CREATE TABLE IF NOT EXISTS amount_issue (
+    election TEXT NOT NULL REFERENCES election(code),
+    kind TEXT NOT NULL,
+    source_table TEXT NOT NULL,       -- filing | contribution
+    source_row INTEGER NOT NULL,
+    column_name TEXT NOT NULL,
+    raw_value TEXT NOT NULL,
+    PRIMARY KEY (election, kind, source_table, source_row, column_name)
+);
+
 -- The filing to use for totals: the final filing when one exists, else the advance one.
 CREATE VIEW IF NOT EXISTS filing_current AS
 SELECT f.* FROM filing f

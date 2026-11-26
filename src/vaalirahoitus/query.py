@@ -89,7 +89,10 @@ def finance(
                        count(DISTINCT x.filing_id) AS recipients, sum(x.amount) AS amount
                 FROM contribution x JOIN {src} f ON f.id = x.filing_id
                 WHERE {where} AND x.donor_type != 'loan'
-                GROUP BY coalesce(x.donor_business_id, {DONOR_LABEL}), x.donor_type
+                -- Organisations are grouped by business id (else name). Private persons are never
+                -- merged across recipients: the same name is not evidence of the same person.
+                GROUP BY coalesce(x.donor_business_id, {DONOR_LABEL}), x.donor_type,
+                         CASE WHEN x.donor_type = 'person' THEN x.filing_id END
                 ORDER BY amount DESC, donor LIMIT 10""",
             args,
         )

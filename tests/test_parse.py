@@ -20,6 +20,18 @@ def test_cents(raw, expected):
     assert parse.cents(raw) == expected
 
 
+@pytest.mark.parametrize("raw", ["11,500", "1.500", "65,000", "1,500,000"])
+def test_cents_ambiguous_grouping(raw):
+    with pytest.raises(parse.AmbiguousAmount):
+        parse.cents(raw)
+
+
+def test_cents_three_decimals_is_not_grouping():
+    assert parse.cents("54408,424") == 5440842
+    with pytest.raises(SourceFormatError):
+        parse.cents("1.500,00")
+
+
 def test_cents_rejects_text():
     with pytest.raises(SourceFormatError):
         parse.cents("noin tuhat")
