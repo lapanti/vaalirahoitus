@@ -1,0 +1,12 @@
+# downloads and the database are rebuilt by `vaalirahoitus import`
+data/
+*.sqlite
+*.sqlite-journal
+
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
