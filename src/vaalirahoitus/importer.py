@@ -245,13 +245,8 @@ class Importer:
                 rec["candidate_key"], rec["match_status"], rec["match_note"] = key, "matched", None
             rec.update(election=self.e.code, kind=kind, source_row=i)
             out.append(rec)
-        if not out:
-            raise ImportCheckError(f"{path.name}: no filings")
-        cols = sorted({c for r in out for c in r})
-        self.con.executemany(
-            f"INSERT INTO filing ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-            [tuple(r.get(c) for c in cols) for r in out],
-        )
+        # An empty advance file is allowed; check() guards the final filings.
+        self._insert("filing", out)
         self.row_counts[role] = len(out)
 
     def load_contributions(self, role: str) -> None:
@@ -312,12 +307,13 @@ class Importer:
             rec["modified_date"] = parse.fi_date(rec["modified_date"] or "")
             rec["area_code"] = self._area_code(rec["area_name"], None, f"{path.name}:{i}")
             try:
-                rec["amount"] = parse.cents(rec["value_text"] or "")
+                rec["amount"] = self._money(rec["value_text"] or "", "final", "followup_item", i, "amount")
             except SourceFormatError:
                 rec["amount"] = None  # free-text item such as "Lisätiedot"
             key = candidate_key(self.e.code, rec["area_code"], rec["candidate_number"])
             cand = self.candidates.get(key)
-            ok = cand is not None and parse.name_key(rec["filer_name"]).endswith(parse.name_key(cand["last_name"]))
+            filer, surname = parse.name_key(rec["filer_name"]), parse.name_key(cand["last_name"]) if cand else ""
+            ok = bool(surname) and (filer == surname or filer.endswith(" " + surname))
             rec["candidate_key"] = key if ok else None
             rec.update(election=self.e.code, source_row=i)
             out.append(rec)
@@ -361,6 +357,14 @@ class Importer:
         total = self.con.execute("SELECT count(*) FROM filing WHERE election = ?", (self.e.code,)).fetchone()[0]
         if named != total:
             raise ImportCheckError(f"{self.e.code}: {total - named} filings without a name")
+        # filing_current and every total assume one filing per candidate and kind.
+        dup = self.con.execute(
+            """SELECT kind, area_code, candidate_number, count(*) FROM filing WHERE election = ?
+               GROUP BY kind, area_code, candidate_number HAVING count(*) > 1 ORDER BY 1, 2, 3 LIMIT 5""",
+            (self.e.code,),
+        ).fetchall()
+        if dup:
+            raise ImportCheckError(f"{self.e.code}: several filings of one kind for a candidate: {[tuple(d) for d in dup]}")
 
     def record_sources(self) -> None:
         now = datetime.now(UTC).replace(microsecond=0).isoformat()

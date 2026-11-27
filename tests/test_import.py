@@ -7,7 +7,7 @@ from vaalirahoitus.importer import ImportCheckError, import_election
 from vaalirahoitus.parse import SourceFormatError
 from vaalirahoitus.report import election_report
 
-from .conftest import FILING_HEADER, HEL, E, filing_row, write_fixture
+from .conftest import FILING_HEADER, FINAL, HEL, E, filing_row, write_fixture
 
 
 def one(con, sql, *args):
@@ -86,7 +86,9 @@ def test_report(con):
     assert rep["amount_issues"] == [{"kind": "final", "source_table": "contribution", "source_row": 8,
                                      "column_name": "amount", "raw_value": "11,500"}]
     assert {u["match_status"] for u in rep["unmatched"]} == {"name_conflict", "no_candidate"}
-    assert rep["coverage_pct_of_candidates"] == 100.0
+    assert rep["current_filings"] == 6
+    assert rep["candidates_with_filing"] == 4  # the two unmatched filings cover no candidate
+    assert rep["coverage_pct_of_candidates"] == 66.7
 
 
 def test_reimport_is_idempotent(con, raw_dir):
@@ -169,6 +171,45 @@ def test_cli_offline(tmp_path, raw_dir, capsys):
     out_csv = tmp_path / "out.csv"
     assert cli.main([*base, "export", "--election", "ek-2023", "--format", "csv", "--out", str(out_csv)]) == 0
     assert out_csv.read_text(encoding="utf-8").count("\n") == 7
+
+
+def test_two_filings_of_one_kind_fail_loudly(tmp_path):
+    raw = tmp_path / "raw"
+    write_fixture(raw, final=[*FINAL, FINAL[0]])
+    with pytest.raises(ImportCheckError, match="several filings"):
+        import_election(db.connect(tmp_path / "x.sqlite"), E, raw, {})
+
+
+def test_ambiguous_followup_amount_is_recorded(tmp_path):
+    raw = tmp_path / "raw"
+    write_fixture(raw)
+    p = raw / f"E_JI_{E.finance_slug}.csv"
+    p.write_text(p.read_text(encoding="utf-8").replace("'500,00'", "'11,500'"), encoding="utf-8")
+    c = db.connect(tmp_path / "x.sqlite")
+    import_election(c, E, raw, {})
+    assert one(c, "SELECT count(*) FROM followup_item WHERE amount IS NULL") == 2
+    assert one(c, "SELECT raw_value FROM amount_issue WHERE source_table = 'followup_item'") == "11,500"
+
+
+def test_followup_surname_needs_word_boundary(tmp_path):
+    raw = tmp_path / "raw"
+    write_fixture(raw)
+    p = raw / f"E_JI_{E.finance_slug}.csv"
+    p.write_text(p.read_text(encoding="utf-8").replace("Aino Virtanen", "Aino Ahovirtanen"), encoding="utf-8")
+    c = db.connect(tmp_path / "x.sqlite")
+    import_election(c, E, raw, {})
+    assert one(c, "SELECT count(candidate_key) FROM followup_item") == 0
+
+
+def test_district_number_without_padding_and_limit_zero(con):
+    assert query.resolve_area(con, "ek-2023", "1") == "01"
+    res = query.finance(con, "ek-2023", limit=0)
+    assert res["rows"] == [] and res["totals"]["filings"] == 6
+
+
+def test_candidate_filter_is_literal(con):
+    assert query.finance(con, "ek-2023", candidate="_")["rows"] == []
+    assert len(query.finance(con, "ek-2023", candidate="aino virt")["rows"]) == 1
 
 
 def test_fixture_header_matches_schema():

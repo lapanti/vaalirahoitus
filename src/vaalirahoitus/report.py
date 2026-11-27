@@ -42,7 +42,10 @@ def election_report(con: sqlite3.Connection, code: str) -> dict:
 
     current = one("SELECT count(*) FROM filing_current WHERE election = ?")
     rep["current_filings"] = current
-    rep["coverage_pct_of_candidates"] = _rate(current, rep["candidates"])
+    # Only matched filings cover a candidate; unmatched ones are listed under "unmatched".
+    covered = one("SELECT count(DISTINCT candidate_key) FROM filing_current WHERE election = ?")
+    rep["candidates_with_filing"] = covered
+    rep["coverage_pct_of_candidates"] = _rate(covered, rep["candidates"])
 
     parts = " + ".join(f"coalesce({c}, 0)" for c in INCOME_PARTS)
     any_part = " OR ".join(f"{c} IS NOT NULL" for c in INCOME_PARTS)
@@ -81,7 +84,8 @@ def format_report(rep: dict, list_unmatched: bool = True) -> str:
     lines = [f"== {rep['election']}  (named-donor threshold {rep['named_donor_threshold_eur']} €)"]
     lines.append(
         f"candidates {rep['candidates']}, elected or reserve {rep['candidates_elected_or_reserve']}, "
-        f"filings in use {rep['current_filings']} ({rep['coverage_pct_of_candidates']} % of candidates)"
+        f"filings in use {rep['current_filings']}, candidates with a matched filing "
+        f"{rep['candidates_with_filing']} ({rep['coverage_pct_of_candidates']} %)"
     )
     for kind in ("advance", "final"):
         k = rep[kind]

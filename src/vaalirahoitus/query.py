@@ -39,6 +39,8 @@ def resolve_area(con: sqlite3.Connection, election: str, district: str) -> str:
     for code, name in areas.items():
         if d in (code.casefold(), name.casefold()):
             return code
+        if d.isdigit() and code.isdigit() and int(d) == int(code):  # '1' is district '01'
+            return code
     hits = sorted(code for code, name in areas.items() if name.casefold().startswith(d))
     if len(hits) == 1:
         return hits[0]
@@ -56,8 +58,9 @@ def _filters(con, election: str, district: str | None, party: str | None, candid
         where.append("upper(f.party) = upper(?)")
         args.append(party)
     if candidate:
-        where.append("lower(f.first_name || ' ' || f.last_name) LIKE lower(?)")
-        args.append(f"%{candidate}%")
+        where.append("lower(f.first_name || ' ' || f.last_name) LIKE lower(?) ESCAPE '\\'")
+        literal = candidate.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        args.append(f"%{literal}%")
     return " AND ".join(where), args
 
 
@@ -92,7 +95,7 @@ def finance(
     }
     totals["filings"] = len(rows)
     totals["filings_without_income_total"] = sum(1 for r in rows if r["income_total"] is None)
-    if limit:
+    if limit is not None:
         rows = rows[:limit]
     for r in rows:
         r["top_donors"] = [

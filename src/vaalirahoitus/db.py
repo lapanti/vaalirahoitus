@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS filing (
 );
 CREATE INDEX IF NOT EXISTS filing_candidate ON filing(candidate_key);
 CREATE INDEX IF NOT EXISTS filing_election ON filing(election, kind);
+-- Serves the NOT EXISTS lookup in filing_current; without it that view is quadratic.
+CREATE INDEX IF NOT EXISTS filing_number ON filing(election, kind, area_code, candidate_number);
 
 -- One row per named contribution or loan line (RAHOITUSRIVIT files).
 CREATE TABLE IF NOT EXISTS contribution (
@@ -184,7 +186,7 @@ CREATE TABLE IF NOT EXISTS followup_item (
 CREATE TABLE IF NOT EXISTS amount_issue (
     election TEXT NOT NULL REFERENCES election(code),
     kind TEXT NOT NULL,
-    source_table TEXT NOT NULL,       -- filing | contribution
+    source_table TEXT NOT NULL,       -- filing | contribution | followup_item
     source_row INTEGER NOT NULL,
     column_name TEXT NOT NULL,
     raw_value TEXT NOT NULL,
