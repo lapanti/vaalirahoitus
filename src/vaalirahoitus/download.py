@@ -54,6 +54,13 @@ def _save_manifest(raw_dir: Path, manifest: dict) -> None:
     )
 
 
+def _write_atomic(path: Path, body: bytes) -> None:
+    """Write via a temporary file so an interrupted download never leaves a truncated file in place."""
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(body)
+    tmp.replace(path)
+
+
 def _record(path: Path, url: str, stamp: str) -> dict:
     data = path.read_bytes()
     return {
@@ -91,7 +98,7 @@ def download(election: Election, raw_dir: Path, refresh: bool = False, log=print
             time.sleep(FINANCE_DELAY_S)
             log(f"  {role}: {url}")
             body, _ = _get(url)
-            path.write_bytes(body)
+            _write_atomic(path, body)
             manifest[role] = _record(path, url, stamp)
             _save_manifest(raw_dir, manifest)
 
@@ -100,7 +107,7 @@ def download(election: Election, raw_dir: Path, refresh: bool = False, log=print
         time.sleep(CANDIDATE_DELAY_S)
         log(f"  candidates: {election.candidate_url}")
         body, headers = _get(election.candidate_url)
-        cpath.write_bytes(body)
+        _write_atomic(cpath, body)
         manifest["candidates"] = _record(cpath, election.candidate_url, headers.get("Last-Modified", ""))
         _save_manifest(raw_dir, manifest)
     return manifest
