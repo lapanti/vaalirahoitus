@@ -151,6 +151,23 @@ def write_fixture(raw: Path, final=None) -> dict:
     return {}  # importer falls back to conventional file names without a manifest
 
 
+@pytest.fixture(autouse=True)
+def _close_connections(monkeypatch):
+    """Close every database a test opens, so ResourceWarning stays an error (see pyproject.toml)."""
+    opened = []
+    real = db.connect
+
+    def tracking_connect(path):
+        c = real(path)
+        opened.append(c)
+        return c
+
+    monkeypatch.setattr(db, "connect", tracking_connect)
+    yield opened
+    for c in opened:
+        c.close()
+
+
 @pytest.fixture
 def raw_dir(tmp_path) -> Path:
     raw = tmp_path / "raw" / E.code
