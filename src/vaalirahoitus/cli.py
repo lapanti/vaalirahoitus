@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from . import db, download, elections, query
@@ -29,53 +30,60 @@ def cmd_download(args) -> int:
 def cmd_import(args) -> int:
     from .importer import import_election
 
-    con = db.connect(args.db)
-    for e in _elections(args.election):
-        raw = args.raw_dir / e.code
-        if args.offline:
-            manifest = download.load_manifest(raw)
-        else:
-            manifest = download.download(e, raw, refresh=args.refresh, log=lambda m: print(m, file=sys.stderr))
-        rep = import_election(con, e, raw, manifest)
-        print(format_report(rep, list_unmatched=args.list_unmatched))
+    with closing(db.connect(args.db)) as con:
+        for e in _elections(args.election):
+            raw = args.raw_dir / e.code
+            if args.offline:
+                manifest = download.load_manifest(raw)
+            else:
+                manifest = download.download(e, raw, refresh=args.refresh, log=lambda m: print(m, file=sys.stderr))
+            rep = import_election(con, e, raw, manifest)
+            print(format_report(rep, list_unmatched=args.list_unmatched))
     return 0
 
 
 def cmd_report(args) -> int:
-    con = db.connect(args.db)
-    reps = [election_report(con, e.code) for e in _elections(args.election)]
-    if args.json:
-        print(json.dumps(reps, ensure_ascii=False, indent=2))
-    else:
-        print("\n\n".join(format_report(r) for r in reps))
+    with closing(db.connect(args.db)) as con:
+        imported = {code for (code,) in con.execute("SELECT code FROM election")}
+        wanted = [e.code for e in _elections(args.election)]
+        missing = [c for c in wanted if c not in imported]
+        # "all" means every imported election; a code asked for by name must have been imported.
+        if missing and (args.election != "all" or len(missing) == len(wanted)):
+            print(f"error: not imported yet: {', '.join(missing)}; run `vaalirahoitus import` first", file=sys.stderr)
+            return 2
+        reps = [election_report(con, c) for c in wanted if c in imported]
+        if args.json:
+            print(json.dumps(reps, ensure_ascii=False, indent=2))
+        else:
+            print("\n\n".join(format_report(r) for r in reps))
     return 0
 
 
 def cmd_finance(args) -> int:
-    con = db.connect(args.db)
-    try:
-        res = query.finance(
-            con, args.election, district=args.district, party=args.party, candidate=args.candidate,
-            kind=args.kind, sort=args.sort, limit=args.limit, top_donors=args.top_donors,
-        )
-    except query.AreaNotFound as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    if args.json:
-        print(json.dumps(res, ensure_ascii=False, indent=2))
-    else:
-        print(query.format_finance(res))
+    with closing(db.connect(args.db)) as con:
+        try:
+            res = query.finance(
+                con, args.election, district=args.district, party=args.party, candidate=args.candidate,
+                kind=args.kind, sort=args.sort, limit=args.limit, top_donors=args.top_donors,
+            )
+        except query.AreaNotFound as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(query.format_finance(res))
     return 0
 
 
 def cmd_export(args) -> int:
-    con = db.connect(args.db)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8", newline="") as fh:
-            n = query.export_csv(con, args.table, args.election, fh)
-        print(f"wrote {n} rows to {args.out}", file=sys.stderr)
-    else:
-        query.export_csv(con, args.table, args.election, sys.stdout)
+    with closing(db.connect(args.db)) as con:
+        if args.out:
+            with open(args.out, "w", encoding="utf-8", newline="") as fh:
+                n = query.export_csv(con, args.table, args.election, fh)
+            print(f"wrote {n} rows to {args.out}", file=sys.stderr)
+        else:
+            query.export_csv(con, args.table, args.election, sys.stdout)
     return 0
 
 
