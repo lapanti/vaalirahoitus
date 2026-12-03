@@ -4,6 +4,10 @@ Imports Finnish election candidates' campaign-finance disclosures (*vaalirahoitu
 SQLite database. Each filing is linked to the official candidate list, and the package includes a small CLI
 for querying and exporting the data.
 
+The point is to make the public registry easy to analyse honestly: who raised and spent how much, from which
+kinds of sources, without turning a missing filing into a zero or two people with the same name into one.
+The repository holds code only. The data is downloaded from the public sources when you run it.
+
 Supported elections:
 
 | code      | election                        | candidates | final filings | named-donor threshold |
@@ -18,10 +22,13 @@ column headers and is stored in `election.named_donor_threshold_eur`.
 
 ## Install and run
 
-Requires Python 3.11+ and no third-party packages at runtime.
+Requires Python 3.11+ and no third-party packages at runtime. [uv](https://docs.astral.sh/uv/) is the
+easiest way to run it; plain `pip` works too.
 
 ```bash
-uv sync                      # or: pip install -e .
+git clone https://github.com/lapanti/vaalirahoitus.git
+cd vaalirahoitus
+uv sync                      # or: python -m venv .venv && .venv/bin/pip install -e .
 uv run vaalirahoitus import --election all
 uv run vaalirahoitus finance --election ek-2023 --district Uudenmaan --party VIHR --sort total
 uv run vaalirahoitus report --election all
@@ -30,7 +37,18 @@ uv run vaalirahoitus export --election kv-2025 --format csv --table current --ou
 
 `import` downloads whatever is missing into `data/raw/<election>/` and writes `data/vaalirahoitus.sqlite`. Use
 `--offline` to work only from files already downloaded, and `--refresh` to fetch everything again. Running
-an import again replaces that election's rows, so repeated runs give the same result.
+an import again replaces that election's rows, so repeated runs give the same result. A full download of all
+four elections is about 110 MB, and the database about 17 MB. The first import of all four takes a minute or
+two, most of it the polite 5 s pause between requests.
+
+The SQLite file can be opened directly with any SQLite client:
+
+```bash
+sqlite3 data/vaalirahoitus.sqlite "
+  SELECT party, count(*) AS filings, sum(income_total) / 100 AS income_eur
+  FROM filing_current WHERE election = 'ek-2023' AND kind = 'final'
+  GROUP BY party ORDER BY income_eur DESC"
+```
 
 ### Commands
 
@@ -146,31 +164,87 @@ in the same county and party. Run `vaalirahoitus report --election all` to see t
 - **Sections do not always add up.** In some filings the published sections 2.1–2.8 differ from the
   published income total. The report prints that share; the data is not corrected.
 - **Named donors are only the ones the law requires, plus whatever filers add voluntarily.** Contributions
-  below the threshold are only in the section totals. The thresholds are 1 500 € (EK, EP, AV) and 800 €
-  (KV). The 1 July 2025 rise to 2 000 € applies to party disclosures under the Party Act, not to these
-  candidate filings.
+  below the threshold are only in the section totals. For the supported elections the thresholds are
+  1 500 € (EK, EP, AV) and 800 € (KV), as printed in each file's own column headers. Later elections may
+  use different thresholds; the importer reads them from the headers rather than assuming them. Some filers
+  name donors below the threshold voluntarily, and the source publishes those names too.
 - **The data is self-reported.** It is what the candidates filed. VTV supervises the filings but does not
   audit every figure.
 
-## Data, privacy and licence
+## Updating the data
 
-The disclosures are public under the Act on Candidate Election Funding (*laki ehdokkaan vaalirahoituksesta*,
-273/2009). This project stores only what the sources publish. It derives nothing about private persons: for
-example, it does not try to identify donors beyond the published name and municipality, and it does not join
-them with other data. If you build on this data, please treat donors who are private persons with the same
-care.
+VTV updates the CSV files as late and corrected filings arrive, and records the change in each link's `?dl=`
+version stamp.
 
-- **Code:** GNU Affero General Public License v3.0, see [LICENSE](LICENSE).
-- **Derived data** (the database and exports): CC BY 4.0, with attribution to the sources: "Source: National
-  Audit Office of Finland, vaalirahoitusvalvonta.fi; Ministry of Justice, vaalit.fi". The raw downloads and
-  the database are not committed to this repository; `vaalirahoitus import` rebuilds them.
+```bash
+uv run vaalirahoitus import --election all --refresh   # fetch every file again, then re-import
+uv run vaalirahoitus report --election all             # check match and link rates after the update
+```
+
+Without `--refresh`, `import` downloads only files that are missing locally and does not look for newer
+versions.
+
+Each import replaces the election's rows, so the database always reflects the files on disk. `source_file`
+shows which version of each file was used.
+
+To add an election, add it to `src/vaalirahoitus/elections.py`. If its files have columns the importer does
+not know, the import stops with `unknown column`. Add the column to the mapping in `db.py` deliberately; the
+importer never skips columns silently.
+
+## Data, privacy and terms of use
+
+### What the sources allow
+
+- **Disclosures (VTV).** The filings are public by law: the Act on Candidate Election Funding (*laki
+  ehdokkaan vaalirahoituksesta*, 273/2009) requires VTV to publish them in its online service. VTV offers
+  the CSV files for anyone to download, but on 3 December 2026 neither the dataset page nor the rest of
+  vaalirahoitusvalvonta.fi stated an explicit licence or terms of reuse. Check the dataset page before
+  republishing the data; if VTV publishes terms, they take precedence over anything said here.
+- **Candidate files (Ministry of Justice).** Likewise public, and published for download without explicit
+  licence terms at the time of writing.
+- **Retention.** VTV keeps the advance filings of candidates who were neither elected nor appointed
+  deputies for only 30 days after the results are confirmed, and then removes them from the CSV files too.
+  A database built earlier still holds them. Rebuild with `import --refresh` before you publish anything,
+  and do not redistribute old snapshots.
+
+### Personal data
+
+The data names private persons: candidates, and donors who gave at least the threshold amount (or whom a
+filer chose to name). It is personal data under the GDPR whatever its licence, and anyone who republishes
+it is responsible for doing so lawfully.
+
+This project stores only what the sources publish. It derives nothing about private persons: it does not try
+to identify donors beyond the published name and municipality, it never merges two private donors with the
+same name, and it does not join them with other data. If you build on this data, please treat donors who are
+private persons with the same care.
+
+The repository itself contains no real disclosure data. The test fixtures are synthetic, and `data/` is
+excluded from version control.
+
+### Licences
+
+- **Code:** GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE).
+- **Derived data** (the database and exports that this code produces): to the extent this project holds
+  rights in them, they are licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
+  (CC BY 4.0). See [LICENSE-DATA](LICENSE-DATA). The licence covers this project's own contribution only:
+  the structure, the matching and the linking. It grants no rights over the source data beyond what the
+  sources themselves allow. Please attribute: "Source: National Audit Office of Finland,
+  vaalirahoitusvalvonta.fi; Ministry of Justice, vaalit.fi; processed with vaalirahoitus".
 
 ## Development
 
 ```bash
-uv run pytest
+uv sync
+uv run pytest --cov          # fails below 80 % line coverage
 uv run ruff check src tests
 ```
 
 The tests run on a small synthetic fixture election (`tests/conftest.py`) written in the same formats as the
-real files. Every name and number in it is made up.
+real files. Every name and number in it is made up. They make no network calls: the download step runs
+against a fake HTTP layer.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). The short version: keep the
+"no guessing" rules above, add a test with synthetic data for every change, and keep runtime dependencies
+at zero.

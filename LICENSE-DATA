@@ -1,0 +1,25 @@
+Data licence for vaalirahoitus
+
+The code in this repository is licensed under the GNU Affero General Public License v3.0 (see LICENSE).
+
+The derived data that this code produces (the SQLite database and the CSV exports) is licensed, to the
+extent that this project holds any rights in it, under the Creative Commons Attribution 4.0 International
+licence (CC BY 4.0):
+
+    https://creativecommons.org/licenses/by/4.0/legalcode
+
+This licence covers this project's own contribution only: the data model, the matching of filings to
+candidates and the linking of contributions to filings. It grants no rights over the underlying source data
+beyond what its publishers allow:
+
+- campaign-finance disclosures: National Audit Office of Finland (Valtiontalouden tarkastusvirasto, VTV),
+  https://www.vaalirahoitusvalvonta.fi/
+- candidate lists and results: Ministry of Justice (oikeusministeriö), https://tulospalvelu.vaalit.fi/
+
+Suggested attribution:
+
+    Source: National Audit Office of Finland, vaalirahoitusvalvonta.fi; Ministry of Justice, vaalit.fi;
+    processed with vaalirahoitus (https://github.com/lapanti/vaalirahoitus), CC BY 4.0.
+
+The data contains personal data about candidates and donors. Whatever the licence, its processing and any
+republication remain subject to the EU General Data Protection Regulation and Finnish data protection law.

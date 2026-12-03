@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Import Finnish candidates' campaign-finance disclosures into SQLite and query them"
 readme = "README.md"
 license = "AGPL-3.0-only"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSE-DATA"]
 requires-python = ">=3.11"
 dependencies = []
 
